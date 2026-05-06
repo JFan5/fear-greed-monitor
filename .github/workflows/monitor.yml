@@ -1,0 +1,49 @@
+name: monitor
+
+on:
+  schedule:
+    # Hourly during US market hours, Mon–Fri (UTC). Adjust as needed.
+    - cron: "15 13-21 * * 1-5"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Run monitor
+        env:
+          SMTP_HOST: smtp.gmail.com
+          SMTP_PORT: "587"
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          ALERT_FROM: ${{ secrets.SMTP_USER }}
+          ALERT_TO: ${{ secrets.ALERT_TO }}
+          FG_LOW: ${{ vars.FG_LOW || '25' }}
+          FG_HIGH: ${{ vars.FG_HIGH || '75' }}
+          VIX_LOW: ${{ vars.VIX_LOW || '15' }}
+          VIX_HIGH: ${{ vars.VIX_HIGH || '25' }}
+        run: python -m src.main
+
+      - name: Commit updated state
+        run: |
+          if [[ -n "$(git status --porcelain state.json)" ]]; then
+            git config user.name  "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add state.json
+            git commit -m "chore: update state [skip ci]"
+            git push
+          else
+            echo "No state change."
+          fi
